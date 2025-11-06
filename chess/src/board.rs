@@ -56,7 +56,7 @@ impl Board {
         let mut new_self = self.clone();
         new_self.commit_move(from, to);
         if new_self.in_check(color) {
-
+            return Err(IllegalMove::InCheck)
         }
         Ok(())
     }
@@ -146,15 +146,15 @@ impl Board {
                 if !piece.color.const_eq(color) { continue; }
                 // SAFETY: The check whether row & col are <8 was done in the while loop.
                 let position = unsafe { Position::new_unchecked(row, col-1) };
-                if self.attacks_on(position, color) > 0 {
-                    return false;
+                if self.attacks_on(position, color.other()) > 0 {
+                    return true;
                 }
             }
             row += 1;
         }
         false
     }
-    pub const fn attacks_on(&self, position: Position, color: Color) -> u8 {
+    pub const fn attacks_on(&self, position: Position, by: Color) -> u8 {
         let mut count = 0;
         let mut row = 0u8;
         while row < 8 {
@@ -164,10 +164,10 @@ impl Board {
                 let piece = self.0[row as usize][col as usize];
                 col += 1;
                 let Some(piece) = piece else { continue; };
-                if !piece.color.const_eq(color) { continue; }
+                if !piece.color.const_eq(by) { continue; }
                 // SAFETY: The check whether row & col are <8 was done in the while loop.
                 let current = unsafe { Position::new_unchecked(row, col-1) };
-                if self.check_movement(current, position, color.other(), piece).is_ok() {
+                if self.check_movement(current, position, by, piece).is_ok() {
                     count += 1
                 }
             }
