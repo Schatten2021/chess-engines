@@ -1,4 +1,5 @@
 use chess::position::Position;
+use bot::Bot;
 
 fn main() {
     let mut board = chess::board::Board::init();
@@ -6,7 +7,7 @@ fn main() {
     let mut current_col = chess::piece::Color::White;
     let mut input = std::io::stdin().lines();
     #[allow(unused_mut)]
-    let mut bot = bot::Bot;
+    let mut bot = bot::V1;
     while let Some(Ok(line)) = input.next() {
         match parse(line) {
             Err("short-castle") => {
@@ -44,11 +45,11 @@ fn main() {
                             println!("check");
                         }
                         println!("{current_col:?} to move");
-                        let bot_move = bot.do_move(&board, current_col);
+                        let bot_move = bot.choose_move(&board, current_col);
                         println!("{:?}", bot_move);
                         match bot_move {
-                            bot::ChosenMove::Normal(from, to) => {
-                                board.make_move(from, to, current_col, |_| chess::piece::PieceType::Queen).expect("bot made an illegal move");
+                            bot::ChosenMove::Normal(from, to, promotion_callback) => {
+                                board.make_move(from, to, current_col, promotion_callback).expect("bot made an illegal move");
                             }
                             bot::ChosenMove::LongCastle => {
                                 assert!(board.castle(current_col, true), "bot made an illegal move");
