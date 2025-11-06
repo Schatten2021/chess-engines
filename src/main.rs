@@ -43,6 +43,30 @@ fn main() {
     let mut input = std::io::stdin().lines();
     while let Some(Ok(line)) = input.next() {
         match parse(line) {
+            Err("short-castle") => {
+                if !board.castle(current_col, false) {
+                    eprintln!("can't castle short");
+                } else {
+                    board.print();
+                    current_col = current_col.other();
+                    if board.in_check(current_col) {
+                        println!("check");
+                    }
+                    println!("{current_col:?} to move");
+                }
+            }
+            Err("long-castle") => {
+                if !board.castle(current_col, true) {
+                    eprintln!("cannot castle long");
+                } else {
+                    board.print();
+                    current_col = current_col.other();
+                    if board.in_check(current_col) {
+                        println!("check");
+                    }
+                    println!("{current_col:?} to move");
+                }
+            }
             Err(e) => eprintln!("{e}"),
             Ok((from, to)) => {
                 match board.make_move(from, to, current_col, |_| chess::piece::PieceType::Queen) {
@@ -66,7 +90,11 @@ fn main() {
 fn parse(line: String) -> Result<(Position, Position), &'static str> {
     let mut char_iter = line.chars();
     let Some(source_col) = char_iter.next() else { return Err("Unexpected EOF")};
-    if !('a' <= source_col && 'h' >= source_col) { return Err("Invalid source column") };
+    if !('a' <= source_col && 'h' >= source_col) {
+        if line == "O - O - O" { return Err("long-castle") }
+        if line.starts_with("O - O") { return Err("short-castle") }
+        return Err("Invalid source column")
+    };
     let source_col = source_col as u8 - 'a' as u8;
 
     let Some(source_row) = char_iter.next() else { return Err("Unexpected EOF")};

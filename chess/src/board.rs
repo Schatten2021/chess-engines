@@ -7,7 +7,7 @@ pub struct Board([[Option<Piece>;8];8]);
 impl Board {
     pub const fn init() -> Self {
         macro_rules! pieces {
-            ($color:ident: $($piece:ident),*$(; $count:literal)?) => {[$(Some(crate::piece::Piece { r#type: crate::piece::PieceType::$piece, color: crate::piece::Color::$color })),*$(; $count)?]};
+            ($color:ident: $($piece:ident),*$(; $count:literal)?) => {[$(Some(crate::piece::Piece { r#type: crate::piece::PieceType::$piece, color: crate::piece::Color::$color, has_moved: false })),*$(; $count)?]};
         }
         Self([
             pieces!(White: Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook),
@@ -46,6 +46,7 @@ impl Board {
     }
     const fn commit_move(&mut self, from: Position, to: Position) {
         *self.piece_at_mut(to) = *self.piece_at(from);
+        if let Some(v) = self.piece_at_mut(to) { v.has_moved = true }
         *self.piece_at_mut(from) = None;
     }
 }
@@ -198,6 +199,7 @@ impl Board {
                             Some(Piece {
                                 r#type: PieceType::Pawn,
                                 color: Color::$color,
+                                has_moved: _has_moved,
                             })
                         ) {
                             return Some(i)
@@ -241,6 +243,68 @@ impl Board {
             }
             println!("\n+----+----+----+----+----+----+----+----+");
         }
+    }
+    pub const fn castle(&mut self, color: Color, long: bool) -> bool {
+        let row_idx = match color { Color::White => 0u8, Color::Black => 7 };
+        macro_rules! pos {($x:expr, $y:expr) => {unsafe { Position::new_unchecked($x, $y) }};}
+        if long {
+            if !self.can_castle_long(color) { return false; }
+            self.commit_move(pos!(row_idx, 4), pos!(row_idx, 2));
+            self.commit_move(pos!(row_idx, 0), pos!(row_idx, 3));
+        } else {
+            if !self.can_castle_short(color) { return false; }
+            self.commit_move(pos!(row_idx, 4), pos!(row_idx, 6));
+            self.commit_move(pos!(row_idx, 7), pos!(row_idx, 5));
+        }
+        true
+    }
+    pub const fn can_castle_long(&self, color: Color) -> bool {
+        macro_rules! pos {
+            ($x:expr, $y:expr) => {unsafe { Position::new_unchecked($x, $y) }};
+        }
+        let row_idx = match color { Color::White => 0u8, Color::Black => 7 };
+        let Some(king) = self.piece_at(pos!(row_idx, 4)) else {
+            return false
+        };
+        if king.has_moved || !matches!(king.r#type, PieceType::King) {
+            return false
+        };
+        let Some(rook) = self.piece_at(pos!(row_idx, 0)) else {
+            return false
+        };
+        if rook.has_moved || !matches!(rook.r#type, PieceType::Rook) {
+            return false
+        }
+        let other_col = color.other();
+        !(
+            self.attacks_on(pos!(row_idx, 2), other_col) > 0 || self.piece_at(pos!(row_idx, 2)).is_some() ||
+                self.attacks_on(pos!(row_idx, 3), other_col) > 0 || self.piece_at(pos!(row_idx, 3)).is_some() ||
+                self.attacks_on(pos!(row_idx, 5), other_col) > 0
+        )
+    }
+    pub const fn can_castle_short(&self, color: Color) -> bool {
+        macro_rules! pos {
+            ($x:expr, $y:expr) => {unsafe { Position::new_unchecked($x, $y) }};
+        }
+        let row_idx = match color { Color::White => 0u8, Color::Black => 7 };
+        let Some(king) = self.piece_at(pos!(row_idx, 4)) else {
+            return false
+        };
+        if king.has_moved || !matches!(king.r#type, PieceType::King) {
+            return false
+        };
+        let Some(rook) = self.piece_at(pos!(row_idx, 7)) else {
+            return false
+        };
+        if rook.has_moved || !matches!(rook.r#type, PieceType::Rook) {
+            return false
+        }
+        let other_col = color.other();
+        !(
+            self.attacks_on(pos!(row_idx, 4), other_col) > 0 ||
+                self.attacks_on(pos!(row_idx, 5), other_col) > 0 || self.piece_at(pos!(row_idx, 5)).is_some() ||
+                self.attacks_on(pos!(row_idx, 6), other_col) > 0 || self.piece_at(pos!(row_idx, 6)).is_some()
+        )
     }
 }
 

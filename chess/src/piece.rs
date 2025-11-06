@@ -33,5 +33,6 @@ impl Color {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct Piece {
     pub r#type: PieceType,
-    pub color: Color
+    pub color: Color,
+    pub has_moved: bool,
 }
