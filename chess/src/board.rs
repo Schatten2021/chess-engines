@@ -1,0 +1,280 @@
+use crate::piece::{Color, Piece, PieceType};
+use crate::position::Position;
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Board([[Option<Piece>;8];8]);
+
+impl Board {
+    pub const fn init() -> Self {
+        macro_rules! pieces {
+            ($color:ident: $($piece:ident),*$(; $count:literal)?) => {[$(Some(crate::piece::Piece { r#type: crate::piece::PieceType::$piece, color: crate::piece::Color::$color })),*$(; $count)?]};
+        }
+        Self([
+            pieces!(White: Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook),
+            pieces!(White: Pawn; 8),
+            [None; 8],
+            [None; 8],
+            [None; 8],
+            [None; 8],
+            pieces!(Black: Pawn; 8),
+            pieces!(Black: Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook),
+        ])
+    }
+}
+impl Default for Board {
+    fn default() -> Self {
+        Self::init()
+    }
+}
+impl core::ops::Index<Position> for Board {
+    type Output = Option<Piece>;
+    fn index(&self, index: Position) -> &Self::Output {
+        self.piece_at(index)
+    }
+}
+impl core::ops::IndexMut<Position> for Board {
+    fn index_mut(&mut self, index: Position) -> &mut Self::Output {
+        self.piece_at_mut(index)
+    }
+}
+impl Board {
+    pub const fn piece_at(&self, index: Position) -> &Option<Piece> {
+        &self.0[index.row_idx()][index.col_idx()]
+    }
+    pub const fn piece_at_mut(&mut self, index: Position) -> &mut Option<Piece> {
+        &mut self.0[index.row_idx()][index.col_idx()]
+    }
+    const fn commit_move(&mut self, from: Position, to: Position) {
+        *self.piece_at_mut(to) = *self.piece_at(from);
+        *self.piece_at_mut(from) = None;
+    }
+}
+impl Board {
+    pub const fn is_legal(&self, from: Position, to: Position, color: Color) -> Result<(), IllegalMove> {
+        let Some(piece) = *self.piece_at(from) else { return Err(IllegalMove::SourceEmpty) };
+        if let Err(e) = self.check_movement(from, to, color, piece) { return Err(e) };
+        let mut new_self = self.clone();
+        new_self.commit_move(from, to);
+        if new_self.in_check(color) {
+
+        }
+        Ok(())
+    }
+    const fn check_movement(&self, from: Position, to: Position, color: Color, piece: Piece) -> Result<(), IllegalMove> {
+        match self.piece_at(to) {
+            Some(v) if v.color.const_eq(color) => return Err(IllegalMove::TargetOccupied),
+            _ => {}
+        }
+        match piece.r#type {
+            PieceType::Pawn => {
+                if from.abs_dst_x(to) > 1 {
+                    return Err(IllegalMove::PawnMovedSideways)
+                }
+                if from.abs_dst_x(to) == 1 {
+                    let Some(target) = self.piece_at(to) else { return Err(IllegalMove::PawnMovedSideways) };
+                    if target.color.const_eq(color) { return Err(IllegalMove::PawnMovedSideways) }
+                    // Pawn would be taking the enemy piece
+                }
+                match color {
+                    Color::White => {
+                        if from.dst_y(to) != 1 && !(from.dst_y(to) == 2 && from.row() == 1) {
+                            return Err(IllegalMove::PawnMovedTooMany)
+                        }
+                    }
+                    Color::Black => {
+                        if from.dst_y(to) != -1 && !(from.dst_y(to) == -2 && from.row() == 6) {
+                            return Err(IllegalMove::PawnMovedTooMany)
+                        }
+                    }
+                }
+            }
+            PieceType::Bishop => {
+                if from.abs_dst_x(to) != from.abs_dst_y(to) {
+                    return Err(IllegalMove::BishopNotMovingAlongDiagonal)
+                }
+                if let Err(e) = self.check_path(from, to) { return Err(e) }
+            }
+            PieceType::Knight => {
+                if !matches!((from.abs_dst_x(to), from.abs_dst_y(to)), (1,2) | (2,1)) {
+                    return Err(IllegalMove::InvalidKnightMovement)
+                }
+            }
+            PieceType::Rook => {
+                if (from.abs_dst_x(to) == 0) == (from.abs_dst_y(to) == 0) {
+                    return Err(IllegalMove::RookNotMovingStraight)
+                }
+                if let Err(e) = self.check_path(from, to) { return Err(e) }
+            }
+            PieceType::Queen => {
+                let x = from.abs_dst_x(to);
+                let y = from.abs_dst_y(to);
+                if !(x == y || (x == 0) || (y == 0)) {
+                    return Err(IllegalMove::QueenNotMovingStraightOrDiagonal)
+                }
+                if let Err(e) = self.check_path(from, to) { return Err(e) }
+            }
+            PieceType::King => {
+                if from.abs_dst_x(to) > 1 || from.abs_dst_y(to) > 1 {
+                    return Err(IllegalMove::KingMovedTooMuch)
+                }
+            }
+        }
+        Ok(())
+    }
+    const fn check_path(&self, mut from: Position, to: Position) -> Result<(), IllegalMove> {
+        let _ = from.step_towards(to);
+        while !from.const_eq(to) {
+            if self.piece_at(from).is_some() { return Err(IllegalMove::PieceInTheWay) }
+            let _ = from.step_towards(to);
+        }
+        Ok(())
+    }
+    pub const fn clone(&self) -> Self {
+        Self(self.0)
+    }
+    pub const fn in_check(&self, color: Color) -> bool {
+        // TODO: fix broken check-detection
+        let mut row = 0u8;
+        while row < 8 {
+            let mut col = 0u8;
+            while col < 8 {
+                // SAFETY: the check was done in the while loop
+                let piece = self.0[row as usize][col as usize];
+                col += 1;
+                let Some(piece) = piece else { continue; };
+                if !matches!(piece.r#type, PieceType::King) { continue; }
+                if !piece.color.const_eq(color) { continue; }
+                // SAFETY: The check whether row & col are <8 was done in the while loop.
+                let position = unsafe { Position::new_unchecked(row, col-1) };
+                if self.attacks_on(position, color) > 0 {
+                    return false;
+                }
+            }
+            row += 1;
+        }
+        false
+    }
+    pub const fn attacks_on(&self, position: Position, color: Color) -> u8 {
+        let mut count = 0;
+        let mut row = 0u8;
+        while row < 8 {
+            let mut col = 0u8;
+            while col < 8 {
+                // SAFETY: the check was done in the while loop
+                let piece = self.0[row as usize][col as usize];
+                col += 1;
+                let Some(piece) = piece else { continue; };
+                if !piece.color.const_eq(color) { continue; }
+                // SAFETY: The check whether row & col are <8 was done in the while loop.
+                let current = unsafe { Position::new_unchecked(row, col-1) };
+                if self.check_movement(current, position, color.other(), piece).is_ok() {
+                    count += 1
+                }
+            }
+            row += 1;
+        }
+        count
+    }
+    pub fn make_move(&mut self, from: Position, to: Position, color: Color, promotion_callback: impl Fn(u8) -> PieceType) -> Result<(), IllegalMove> {
+        if let Err(e) = self.is_legal(from, to, color) { return Err(e) }
+        self.commit_move(from, to);
+        if let Some(col) = self.can_promote(color) {
+            let new_type = promotion_callback(col);
+            if new_type == PieceType::King || new_type == PieceType::Pawn {
+                return Err(IllegalMove::InvalidPromotion)
+            }
+            self.piece_at_mut(to).as_mut().unwrap().r#type = promotion_callback(col);
+        }
+        Ok(())
+    }
+    pub const fn can_promote(&self, color: Color) -> Option<u8> {
+        let mut i = 0;
+        while i < 8 {
+            macro_rules! is_pawn {
+                ($color:ident($row:literal)) => {
+                    {
+                        if matches!(
+                            self.piece_at(unsafe { Position::new_unchecked($row, i) }),
+                            Some(Piece {
+                                r#type: PieceType::Pawn,
+                                color: Color::$color,
+                            })
+                        ) {
+                            return Some(i)
+                        }
+                    }
+                };
+            }
+            match color {
+                Color::White => is_pawn!(White(7)),
+                Color::Black => is_pawn!(Black(0)),
+            }
+            i += 1;
+        }
+        None
+    }
+    pub fn print(&self) {
+        println!("\n+----+----+----+----+----+----+----+----+");
+        for row in self.0.iter().rev() {
+            print!("|");
+            for field in row {
+                match field {
+                    Some(v) => {
+                        print!(" ");
+                        match v.color {
+                            Color::White => print!("w"),
+                            Color::Black => print!("b"),
+                        }
+                        match v.r#type {
+                            PieceType::Pawn => print!("P"),
+                            PieceType::Bishop => print!("B"),
+                            PieceType::Knight => print!("K"),
+                            PieceType::Rook => print!("R"),
+                            PieceType::Queen => print!("Q"),
+                            PieceType::King => print!("K"),
+                        }
+                        print!(" ")
+                    },
+                    None => print!("    ")
+                }
+                print!("|");
+            }
+            println!("\n+----+----+----+----+----+----+----+----+");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, thiserror::Error)]
+pub enum IllegalMove {
+    #[error("attempting to move non-existing piece")]
+    SourceEmpty,
+    #[error("the target is already occupied by a friendly piece")]
+    TargetOccupied,
+
+    #[error("pawns cannot move sideways")]
+    PawnMovedSideways,
+    #[error("pawns cannot move more than 1")]
+    PawnMovedTooMany,
+
+    #[error("bishops can only move along the diagonals")]
+    BishopNotMovingAlongDiagonal,
+    #[error("rooks can only move horizontally or vertically")]
+    RookNotMovingStraight,
+    #[error("The queen can only move horizontally, vertically or along the diagonals")]
+    QueenNotMovingStraightOrDiagonal,
+
+    #[error("there is a piece in the way")]
+    PieceInTheWay,
+
+    #[error("The knight can only move in an L-shape")]
+    InvalidKnightMovement,
+
+    #[error("The king can only move by 1 field")]
+    KingMovedTooMuch,
+
+    #[error("cannot move in a way that would end with the own king being in check")]
+    InCheck,
+
+    #[error("Cannot promote to Pawn or King.")]
+    InvalidPromotion,
+}
