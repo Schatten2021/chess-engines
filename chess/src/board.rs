@@ -53,6 +53,7 @@ impl Board {
 impl Board {
     pub const fn is_legal(&self, from: Position, to: Position, color: Color) -> Result<(), IllegalMove> {
         let Some(piece) = *self.piece_at(from) else { return Err(IllegalMove::SourceEmpty) };
+        if !piece.color.const_eq(color) { return Err(IllegalMove::SourceEmpty) };
         if let Err(e) = self.check_movement(from, to, color, piece) { return Err(e) };
         let mut new_self = self.clone();
         new_self.commit_move(from, to);
@@ -62,6 +63,7 @@ impl Board {
         Ok(())
     }
     const fn check_movement(&self, from: Position, to: Position, color: Color, piece: Piece) -> Result<(), IllegalMove> {
+        if from.const_eq(to) { return Err(IllegalMove::NotMoving) }
         match self.piece_at(to) {
             Some(v) if v.color.const_eq(color) => return Err(IllegalMove::TargetOccupied),
             _ => {}
@@ -78,16 +80,17 @@ impl Board {
                 }
                 match color {
                     Color::White => {
-                        if from.dst_y(to) != 1 && !(from.dst_y(to) == 2 && from.row() == 1) {
+                        if from.dst_y(to) != 1 && !(from.dst_y(to) == 2 && from.row() == 1 && from.dst_x(to) == 0) {
                             return Err(IllegalMove::PawnMovedTooMany)
                         }
                     }
                     Color::Black => {
-                        if from.dst_y(to) != -1 && !(from.dst_y(to) == -2 && from.row() == 6) {
+                        if from.dst_y(to) != -1 && !(from.dst_y(to) == -2 && from.row() == 6 && from.dst_x(to) == 0) {
                             return Err(IllegalMove::PawnMovedTooMany)
                         }
                     }
                 }
+                if self.piece_at(to).is_some() && from.abs_dst_x(to) == 0 { return Err(IllegalMove::TargetOccupied) }
             }
             PieceType::Bishop => {
                 if from.abs_dst_x(to) != from.abs_dst_y(to) {
@@ -134,7 +137,6 @@ impl Board {
         Self(self.0)
     }
     pub const fn in_check(&self, color: Color) -> bool {
-        // TODO: fix broken check-detection
         let mut row = 0u8;
         while row < 8 {
             let mut col = 0u8;
@@ -263,18 +265,10 @@ impl Board {
             ($x:expr, $y:expr) => {unsafe { Position::new_unchecked($x, $y) }};
         }
         let row_idx = match color { Color::White => 0u8, Color::Black => 7 };
-        let Some(king) = self.piece_at(pos!(row_idx, 4)) else {
-            return false
-        };
-        if king.has_moved || !matches!(king.r#type, PieceType::King) {
-            return false
-        };
-        let Some(rook) = self.piece_at(pos!(row_idx, 0)) else {
-            return false
-        };
-        if rook.has_moved || !matches!(rook.r#type, PieceType::Rook) {
-            return false
-        }
+        let Some(king) = self.piece_at(pos!(row_idx, 4)) else { return false };
+        if king.has_moved || !matches!(king.r#type, PieceType::King) { return false };
+        let Some(rook) = self.piece_at(pos!(row_idx, 0)) else { return false };
+        if rook.has_moved || !matches!(rook.r#type, PieceType::Rook) { return false }
         let other_col = color.other();
         !(
             self.attacks_on(pos!(row_idx, 2), other_col) > 0 || self.piece_at(pos!(row_idx, 2)).is_some() ||
@@ -287,24 +281,29 @@ impl Board {
             ($x:expr, $y:expr) => {unsafe { Position::new_unchecked($x, $y) }};
         }
         let row_idx = match color { Color::White => 0u8, Color::Black => 7 };
-        let Some(king) = self.piece_at(pos!(row_idx, 4)) else {
-            return false
-        };
-        if king.has_moved || !matches!(king.r#type, PieceType::King) {
-            return false
-        };
-        let Some(rook) = self.piece_at(pos!(row_idx, 7)) else {
-            return false
-        };
-        if rook.has_moved || !matches!(rook.r#type, PieceType::Rook) {
-            return false
-        }
+        let Some(king) = self.piece_at(pos!(row_idx, 4)) else { return false };
+        if king.has_moved || !matches!(king.r#type, PieceType::King) { return false; }
+        let Some(rook) = self.piece_at(pos!(row_idx, 7)) else { return false };
+        if rook.has_moved || !matches!(rook.r#type, PieceType::Rook) { return false; }
         let other_col = color.other();
         !(
             self.attacks_on(pos!(row_idx, 4), other_col) > 0 ||
                 self.attacks_on(pos!(row_idx, 5), other_col) > 0 || self.piece_at(pos!(row_idx, 5)).is_some() ||
                 self.attacks_on(pos!(row_idx, 6), other_col) > 0 || self.piece_at(pos!(row_idx, 6)).is_some()
         )
+    }
+    pub fn all_legal_moves(&self, color: Color) -> (Vec<(Position, Position)>, bool, bool) {
+        ((0..64).map(|source_index| (0..64).filter_map(move |target_index| {
+            let source_row = source_index / 8;
+            let source_col = source_index % 8;
+            let target_row = target_index / 8;
+            let target_col = target_index % 8;
+            let (source, target) = unsafe {(
+                Position::new_unchecked(source_row, source_col),
+                Position::new_unchecked(target_row, target_col)
+            )};
+            self.is_legal(source, target, color).ok().map(|()| (source, target))
+        })).flatten().collect(), self.can_castle_short(color), self.can_castle_long(color))
     }
 }
 
@@ -314,6 +313,8 @@ pub enum IllegalMove {
     SourceEmpty,
     #[error("the target is already occupied by a friendly piece")]
     TargetOccupied,
+    #[error("must move")]
+    NotMoving,
 
     #[error("pawns cannot move sideways")]
     PawnMovedSideways,

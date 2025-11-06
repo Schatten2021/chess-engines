@@ -2,45 +2,11 @@ use chess::position::Position;
 
 fn main() {
     let mut board = chess::board::Board::init();
-    // let positions = unsafe {[
-    //     // e4
-    //     Position::new_unchecked(1, 4),
-    //     Position::new_unchecked(3, 4),
-    //     // e5
-    //     Position::new_unchecked(6, 4),
-    //     Position::new_unchecked(4, 4),
-    //     // knight f3
-    //     Position::new_unchecked(0, 6),
-    //     Position::new_unchecked(2,5),
-    //     // knight c6
-    //     Position::new_unchecked(7, 1),
-    //     Position::new_unchecked(5, 2),
-    //     // knight c3
-    //     Position::new_unchecked(0, 1),
-    //     Position::new_unchecked(2, 2),
-    //     // knight f6
-    //     Position::new_unchecked(7, 6),
-    //     Position::new_unchecked(5, 5),
-    //     // d4
-    //     Position::new_unchecked(1, 3),
-    //     Position::new_unchecked(3,3),
-    //     // exd4
-    //     Position::new_unchecked(4,4),
-    //     Position::new_unchecked(3,3),
-    // ]};
     board.print();
     let mut current_col = chess::piece::Color::White;
-    // for v in positions.chunks_exact(2) {
-    //     let &[from, to] = v else {unreachable!()};
-    //     if let Err(e) = board.make_move(from, to, current_col, |_| chess::piece::PieceType::Queen) {
-    //         eprintln!("{e}");
-    //         break;
-    //     } else {
-    //         board.print();
-    //         current_col = current_col.other();
-    //     }
-    // }
     let mut input = std::io::stdin().lines();
+    #[allow(unused_mut)]
+    let mut bot = bot::Bot;
     while let Some(Ok(line)) = input.next() {
         match parse(line) {
             Err("short-castle") => {
@@ -78,9 +44,26 @@ fn main() {
                             println!("check");
                         }
                         println!("{current_col:?} to move");
+                        let bot_move = bot.do_move(&board, current_col);
+                        println!("{:?}", bot_move);
+                        match bot_move {
+                            bot::ChosenMove::Normal(from, to) => {
+                                board.make_move(from, to, current_col, |_| chess::piece::PieceType::Queen).expect("bot made an illegal move");
+                            }
+                            bot::ChosenMove::LongCastle => {
+                                assert!(board.castle(current_col, true), "bot made an illegal move");
+                            }
+                            bot::ChosenMove::ShortCastle => {
+                                assert!(board.castle(current_col, false), "bot made an illegal move");
+                            }
+                        }
+                        current_col = current_col.other();
+                        if board.in_check(current_col) {
+                            println!("check");
+                        }
+                        board.print()
                     }
                 }
-
             }
         }
     }
