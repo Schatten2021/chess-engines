@@ -7,7 +7,7 @@ fn main() {
     let mut current_col = chess::piece::Color::White;
     let mut input = std::io::stdin().lines();
     #[allow(unused_mut)]
-    let mut bot = bot::V1;
+    let mut bot = bot::V2::init();
     while let Some(Ok(line)) = input.next() {
         match parse(line) {
             Err("short-castle") => {

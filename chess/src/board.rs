@@ -292,6 +292,24 @@ impl Board {
                 self.attacks_on(pos!(row_idx, 6), other_col) > 0 || self.piece_at(pos!(row_idx, 6)).is_some()
         )
     }
+    pub const fn total_points(&self) -> (f32, f32) {
+        let mut points = (0.0, 0.0);
+        let mut row = 0;
+        while row < 8 {
+            let mut col = 0;
+            while col < 8 {
+                if let Some(f) = self.0[row][col] {
+                    match f.color {
+                        Color::White => points.0 += f.r#type.points(),
+                        Color::Black => points.1 += f.r#type.points(),
+                    }
+                }
+                col += 1;
+            }
+            row += 1;
+        }
+        points
+    }
     pub fn all_legal_moves(&self, color: Color) -> (Vec<(Position, Position)>, bool, bool) {
         ((0..64).map(|source_index| (0..64).filter_map(move |target_index| {
             let source_row = source_index / 8;

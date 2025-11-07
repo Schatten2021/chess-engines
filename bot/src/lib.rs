@@ -1,4 +1,5 @@
 mod v1;
+mod v2;
 
 pub trait Bot<F: Fn(u8) -> chess::piece::PieceType=fn(u8) -> chess::piece::PieceType> {
     fn init() -> Self;
@@ -11,3 +12,4 @@ pub enum ChosenMove<F: Fn(u8) -> chess::piece::PieceType = fn(u8) -> chess::piec
     LongCastle,
 }
 pub use v1::Bot as V1;
+pub use v2::Bot as V2;

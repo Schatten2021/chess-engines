@@ -3,14 +3,14 @@ pub enum PieceType {
     Pawn, Bishop, Knight, Rook, Queen, King,
 }
 impl PieceType {
-    pub const fn points(&self) -> u8 {
+    pub const fn points(&self) -> f32 {
         match self {
-            PieceType::Pawn => 1,
-            PieceType::Bishop => 3,
-            PieceType::Knight => 3,
-            PieceType::Rook => 5,
-            PieceType::Queen => 8,
-            PieceType::King => u8::MAX,
+            PieceType::Pawn => 1.0,
+            PieceType::Bishop => 3.0,
+            PieceType::Knight => 3.0,
+            PieceType::Rook => 5.0,
+            PieceType::Queen => 8.0,
+            PieceType::King => 0.0,
         }
     }
 }
