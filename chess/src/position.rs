@@ -66,7 +66,7 @@ impl Position {
     }
     pub const unsafe fn new_unchecked(row: u8, col: u8) -> Self {
         Self {
-            idx: row >> 3 | col
+            idx: row << 3 | col
         }
     }
     pub const unsafe fn from_part_unchecked(index: u8) -> Self { Self {idx: index } }

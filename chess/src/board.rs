@@ -2,22 +2,28 @@ use crate::piece::{Color, Piece, PieceType};
 use crate::position::Position;
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
-pub struct Board([[Option<Piece>;8];8]);
+pub struct Board([Option<Piece>;64]);
 
 impl Board {
     pub const fn init() -> Self {
-        macro_rules! pieces {
-            ($color:ident: $($piece:ident),*$(; $count:literal)?) => {[$(Some(crate::piece::Piece { r#type: crate::piece::PieceType::$piece, color: crate::piece::Color::$color, has_moved: false })),*$(; $count)?]};
+        macro_rules! piece {
+            ($color:ident: $piece:ident) => {
+                Some(crate::piece::Piece { 
+                    r#type: crate::piece::PieceType::$piece,
+                    color: crate::piece::Color::$color,
+                    has_moved: false,
+                })
+            };
         }
         Self([
-            pieces!(White: Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook),
-            pieces!(White: Pawn; 8),
-            [None; 8],
-            [None; 8],
-            [None; 8],
-            [None; 8],
-            pieces!(Black: Pawn; 8),
-            pieces!(Black: Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook),
+            piece!(White: Rook), piece!(White: Knight), piece!(White: Bishop), piece!(White: Queen), piece!(White: King), piece!(White: Bishop), piece!(White: Knight), piece!(White: Rook), 
+            piece!(White: Pawn), piece!(White: Pawn), piece!(White: Pawn), piece!(White: Pawn), piece!(White: Pawn), piece!(White: Pawn), piece!(White: Pawn), piece!(White: Pawn), 
+            None, None, None, None, None, None, None, None, 
+            None, None, None, None, None, None, None, None, 
+            None, None, None, None, None, None, None, None, 
+            None, None, None, None, None, None, None, None, 
+            piece!(Black: Pawn), piece!(Black: Pawn), piece!(Black: Pawn), piece!(Black: Pawn), piece!(Black: Pawn), piece!(Black: Pawn), piece!(Black: Pawn), piece!(Black: Pawn), 
+            piece!(Black: Rook), piece!(Black: Knight), piece!(Black: Bishop), piece!(Black: Queen), piece!(Black: King), piece!(Black: Bishop), piece!(Black: Knight), piece!(Black: Rook),
         ])
     }
 }
@@ -39,10 +45,10 @@ impl core::ops::IndexMut<Position> for Board {
 }
 impl Board {
     pub const fn piece_at(&self, index: Position) -> &Option<Piece> {
-        &self.0[index.row_idx()][index.col_idx()]
+        &self.0[index.linear_idx()]
     }
     pub const fn piece_at_mut(&mut self, index: Position) -> &mut Option<Piece> {
-        &mut self.0[index.row_idx()][index.col_idx()]
+        &mut self.0[index.linear_idx()]
     }
     const fn commit_move(&mut self, from: Position, to: Position) {
         *self.piece_at_mut(to) = *self.piece_at(from);
@@ -137,44 +143,33 @@ impl Board {
         Self(self.0)
     }
     pub const fn in_check(&self, color: Color) -> bool {
-        let mut row = 0u8;
-        while row < 8 {
-            let mut col = 0u8;
-            while col < 8 {
-                // SAFETY: the check was done in the while loop
-                let piece = self.0[row as usize][col as usize];
-                col += 1;
-                let Some(piece) = piece else { continue; };
-                if !matches!(piece.r#type, PieceType::King) { continue; }
-                if !piece.color.const_eq(color) { continue; }
-                // SAFETY: The check whether row & col are <8 was done in the while loop.
-                let position = unsafe { Position::new_unchecked(row, col-1) };
-                if self.attacks_on(position, color.other()) > 0 {
-                    return true;
-                }
+        let mut idx = 0u8;
+        while idx < 64 {
+            // SAFETY: The check whether the index was valid is done in the loop condition ^^.
+            let position = unsafe { Position::from_part_unchecked(idx) };
+            idx += 1;
+            let Some(piece) = *self.piece_at(position) else { continue; };
+            if !matches!(piece.r#type, PieceType::King) { continue; }
+            if !piece.color.const_eq(color) { continue; }
+            if self.attacks_on(position, color.other()) > 0 {
+                return true;
             }
-            row += 1;
         }
         false
     }
     pub const fn attacks_on(&self, position: Position, by: Color) -> u8 {
         let mut count = 0;
-        let mut row = 0u8;
-        while row < 8 {
-            let mut col = 0u8;
-            while col < 8 {
-                // SAFETY: the check was done in the while loop
-                let piece = self.0[row as usize][col as usize];
-                col += 1;
-                let Some(piece) = piece else { continue; };
-                if !piece.color.const_eq(by) { continue; }
-                // SAFETY: The check whether row & col are <8 was done in the while loop.
-                let current = unsafe { Position::new_unchecked(row, col-1) };
-                if self.check_movement(current, position, by, piece).is_ok() {
-                    count += 1
-                }
+        let mut idx = 0u8;
+        while idx < 64 {
+            // SAFETY: The check whether the index was valid is done in the loop condition ^^.
+            let current = unsafe { Position::from_part_unchecked(idx) };
+            idx += 1;
+            let Some(piece) = *self.piece_at(current) else { continue; };
+            if !piece.color.const_eq(by) { continue; }
+            // SAFETY: The check whether row & col are <8 was done in the while loop.
+            if self.check_movement(current, position, by, piece).is_ok() {
+                count += 1
             }
-            row += 1;
         }
         count
     }
@@ -218,33 +213,36 @@ impl Board {
         None
     }
     pub fn print(&self) {
-        println!("\n+----+----+----+----+----+----+----+----+");
-        for row in self.0.iter().rev() {
-            print!("|");
-            for field in row {
-                match field {
-                    Some(v) => {
-                        print!(" ");
-                        match v.color {
-                            Color::White => print!("w"),
-                            Color::Black => print!("b"),
-                        }
-                        match v.r#type {
-                            PieceType::Pawn => print!("P"),
-                            PieceType::Bishop => print!("B"),
-                            PieceType::Knight => print!("K"),
-                            PieceType::Rook => print!("R"),
-                            PieceType::Queen => print!("Q"),
-                            PieceType::King => print!("K"),
-                        }
-                        print!(" ")
-                    },
-                    None => print!("    ")
-                }
-                print!("|");
+        for index in 0..64 {
+            let index = (0x38 - (index & 0x38)) | (index & 0x07);
+            let position = unsafe { Position::from_part_unchecked(index) };
+            if position.col() == 0 {
+                println!("\n+----+----+----+----+----+----+----+----+");
+                print!("|")
             }
-            println!("\n+----+----+----+----+----+----+----+----+");
+            let field = self[position];
+            match field {
+                Some(v) => {
+                    print!(" ");
+                    match v.color {
+                        Color::White => print!("w"),
+                        Color::Black => print!("b"),
+                    }
+                    match v.r#type {
+                        PieceType::Pawn => print!("P"),
+                        PieceType::Bishop => print!("B"),
+                        PieceType::Knight => print!("K"),
+                        PieceType::Rook => print!("R"),
+                        PieceType::Queen => print!("Q"),
+                        PieceType::King => print!("K"),
+                    }
+                    print!(" ")
+                },
+                None => print!("    ")
+            }
+            print!("|");
         }
+        println!("\n+----+----+----+----+----+----+----+----+");
     }
     pub const fn castle(&mut self, color: Color, long: bool) -> bool {
         let row_idx = match color { Color::White => 0u8, Color::Black => 7 };
@@ -294,31 +292,23 @@ impl Board {
     }
     pub const fn total_points(&self) -> (f32, f32) {
         let mut points = (0.0, 0.0);
-        let mut row = 0;
-        while row < 8 {
-            let mut col = 0;
-            while col < 8 {
-                if let Some(f) = self.0[row][col] {
-                    match f.color {
-                        Color::White => points.0 += f.r#type.points(),
-                        Color::Black => points.1 += f.r#type.points(),
-                    }
+        let mut index = 0;
+        while index < 64 {
+            if let Some(f) = self.0[index] {
+                match f.color {
+                    Color::White => points.0 += f.r#type.points(),
+                    Color::Black => points.1 += f.r#type.points(),
                 }
-                col += 1;
             }
-            row += 1;
+            index += 1;
         }
         points
     }
     pub fn all_legal_moves(&self, color: Color) -> (Vec<(Position, Position)>, bool, bool) {
         ((0..64).map(|source_index| (0..64).filter_map(move |target_index| {
-            let source_row = source_index / 8;
-            let source_col = source_index % 8;
-            let target_row = target_index / 8;
-            let target_col = target_index % 8;
             let (source, target) = unsafe {(
-                Position::new_unchecked(source_row, source_col),
-                Position::new_unchecked(target_row, target_col)
+                Position::from_part_unchecked(source_index),
+                Position::from_part_unchecked(target_index)
             )};
             self.is_legal(source, target, color).ok().map(|()| (source, target))
         })).flatten().collect(), self.can_castle_short(color), self.can_castle_long(color))
