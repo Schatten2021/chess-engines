@@ -2,13 +2,12 @@ use std::fmt::Formatter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Position {
-    row: u8,
-    col: u8,
+    idx: u8,
 }
 impl Position {
     pub const fn new(row: u8, col: u8) -> Result<Self, InvalidPositionError> {
         if row < 8 && col < 8 {
-            Ok(Self { row, col })
+            Ok(unsafe { Self::new_unchecked(row, col) })
         } else {
             Err(InvalidPositionError {
                 row_out_of_bounds: row >= 8,
@@ -16,57 +15,63 @@ impl Position {
             })
         }
     }
-    pub const fn row(&self) -> u8 { self.row }
-    pub const fn col(&self) -> u8 { self.col }
+    pub const fn row(&self) -> u8 { self.idx >> 3 }
+    pub const fn col(&self) -> u8 { self.idx & 0x07 }
     pub const fn row_idx(&self) -> usize { self.row() as usize }
     pub const fn col_idx(&self) -> usize { self.col() as usize }
+    pub const fn linear_idx(&self) -> usize { self.idx as usize }
     pub const fn abs_dst_x(&self, other: Self) -> u8 {
-        if self.col > other.col {
-            self.col - other.col
+        if self.col() > other.col() {
+            self.col() - other.col()
         } else {
-            other.col - self.col
+            other.col() - self.col()
         }
     }
     pub const fn abs_dst_y(&self, other: Self) -> u8 {
-        if self.row > other.row {
-            self.row - other.row
+        if self.row() > other.row() {
+            self.row() - other.row()
         } else {
-            other.row - self.row
+            other.row() - self.row()
         }
     }
     pub const fn dst_x(&self, other: Self) -> i8 {
-        other.col as i8 - self.col as i8
+        other.col() as i8 - self.col() as i8
     }
     pub const fn dst_y(&self, other: Self) -> i8 {
-        other.row as i8 - self.row as i8
+        other.row() as i8 - self.row() as i8
     }
     pub const fn step_towards(&mut self, other: Self) -> Result<(), InvalidPositionError> {
         if let Err(e) = other.validate() { return Err(e) }
-        if self.row > other.row {
-            self.row -= 1;
-        } else if self.row < other.row {
-            self.row += 1;
+        if self.row() > other.row() {
+            self.idx -= 0x08;
+        } else if self.row() < other.row() {
+            self.idx += 0x08;
         }
-        if self.col > other.col {
-            self.col -= 1;
-        } else if self.col < other.col {
-            self.col += 1;
+        if self.col() > other.col() {
+            self.idx -= 1;
+        } else if self.col() < other.col() {
+            self.idx += 1;
         }
         Ok(())
     }
     pub const fn is_valid(&self) -> bool {
-        self.row < 8 && self.col < 8
+        self.idx & 0x3F == self.idx
     }
     pub const fn validate(&self) -> Result<(), InvalidPositionError> {
         if self.is_valid() { return Ok(()) }
         Err(InvalidPositionError {
-            row_out_of_bounds: self.row >= 8,
-            col_out_of_bounds: self.col >= 8,
+            row_out_of_bounds: self.row() >= 8,
+            col_out_of_bounds: self.col() >= 8,
         })
     }
-    pub const unsafe fn new_unchecked(row: u8, col: u8) -> Self { Self { row, col } }
+    pub const unsafe fn new_unchecked(row: u8, col: u8) -> Self {
+        Self {
+            idx: row >> 3 | col
+        }
+    }
+    pub const unsafe fn from_part_unchecked(index: u8) -> Self { Self {idx: index } }
     pub const fn const_eq(&self, other: Self) -> bool {
-        self.row == other.row && self.col == other.col
+        self.idx == other.idx
     }
 }
 
